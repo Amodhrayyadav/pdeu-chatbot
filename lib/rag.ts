@@ -1,5 +1,45 @@
 import { chatWithContext, embedText } from "@/lib/ollama";
-import { appendChunks, createChunkId, listChunks, StoredChunk } from "@/lib/store";
+import {
+  appendChunks,
+  appendLearningEntry,
+  createChunkId,
+  listChunks,
+  listLearningEntries,
+  StoredChunk
+} from "@/lib/store";
+
+const NO_ANSWER_FALLBACK = "sorry i dont have ans of it now";
+const MIN_CONTEXT_SCORE = Number(process.env.CONTEXT_MIN_SCORE ?? 0.12);
+const STOPWORDS = new Set([
+  "the",
+  "a",
+  "an",
+  "and",
+  "or",
+  "is",
+  "are",
+  "to",
+  "of",
+  "for",
+  "in",
+  "on",
+  "at",
+  "with",
+  "from",
+  "by",
+  "be",
+  "as",
+  "it",
+  "this",
+  "that",
+  "i",
+  "me",
+  "my",
+  "you",
+  "your",
+  "we",
+  "our"
+]);
 
 export function splitText(input: string, chunkSize = 900, overlap = 120): string[] {
   const clean = input.replace(/\s+/g, " ").trim();
@@ -35,6 +75,40 @@ function cosineSimilarity(a: number[], b: number[]): number {
   return dot / (Math.sqrt(magA) * Math.sqrt(magB));
 }
 
+function normalizeText(input: string): string {
+  return input.toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function tokenize(input: string): string[] {
+  return normalizeText(input)
+    .split(" ")
+    .map((token) => token.trim())
+    .filter((token) => token.length > 1 && !STOPWORDS.has(token));
+}
+
+function lexicalOverlapScore(query: string, content: string): number {
+  const qTokens = new Set(tokenize(query));
+  if (!qTokens.size) return 0;
+  const cTokens = new Set(tokenize(content));
+  let matched = 0;
+  for (const token of qTokens) {
+    if (cTokens.has(token)) matched += 1;
+  }
+  return matched / qTokens.size;
+}
+
+function blendedScore(query: string, embeddingScore: number, content: string): number {
+  const lexical = lexicalOverlapScore(query, content);
+  const tokenCount = tokenize(query).length;
+
+  // Short/half questions depend more on lexical anchors.
+  if (tokenCount <= 3) {
+    return embeddingScore * 0.55 + lexical * 0.45;
+  }
+
+  return embeddingScore * 0.75 + lexical * 0.25;
+}
+
 export async function storeChunks(source: string, chunks: string[]): Promise<void> {
   const records: StoredChunk[] = [];
 
@@ -58,7 +132,7 @@ export async function retrieveContext(query: string, topK = 5): Promise<string> 
   const ranked = records
     .map((record) => ({
       record,
-      score: cosineSimilarity(queryEmbedding, record.embedding)
+      score: blendedScore(query, cosineSimilarity(queryEmbedding, record.embedding), record.content)
     }))
     .sort((a, b) => b.score - a.score)
     .slice(0, topK);
@@ -71,20 +145,51 @@ export async function retrieveContext(query: string, topK = 5): Promise<string> 
 export async function retrieveContextWithSources(
   query: string,
   topK = 5
-): Promise<{ context: string; sources: string[] }> {
-  const [queryEmbedding, records] = await Promise.all([embedText(query), listChunks()]);
+): Promise<{ context: string; sources: string[]; hasConfidentContext: boolean; queryEmbedding: number[] }> {
+  const [queryEmbedding, records, learnedEntries] = await Promise.all([
+    embedText(query),
+    listChunks(),
+    listLearningEntries(250)
+  ]);
 
-  const ranked = records
+  const rankedKnowledge = records
     .map((record) => ({
       record,
-      score: cosineSimilarity(queryEmbedding, record.embedding)
+      score: blendedScore(query, cosineSimilarity(queryEmbedding, record.embedding), record.content)
+    }))
+    .sort((a, b) => b.score - a.score);
+
+  const rankedLearning = learnedEntries
+    .map((entry) => ({
+      entry,
+      score: blendedScore(query, cosineSimilarity(queryEmbedding, entry.embedding), entry.question)
     }))
     .sort((a, b) => b.score - a.score)
-    .slice(0, topK);
+    .slice(0, 2);
+
+  const ranked = rankedKnowledge.slice(0, topK);
+  const bestScore = ranked[0]?.score ?? 0;
+  const queryTokenCount = tokenize(query).length;
+  const dynamicThreshold = queryTokenCount <= 3 ? Math.max(0.08, MIN_CONTEXT_SCORE - 0.03) : MIN_CONTEXT_SCORE;
+  const hasConfidentContext = bestScore >= dynamicThreshold;
+
+  if (!hasConfidentContext) {
+    return { context: "", sources: [], hasConfidentContext: false, queryEmbedding };
+  }
 
   const context = ranked
     .map(({ record }, index) => `Source ${index + 1} (${record.source}): ${record.content}`)
     .join("\n\n");
+
+  const learnedContext = rankedLearning
+    .filter((item) => item.score >= MIN_CONTEXT_SCORE)
+    .map(
+      (item, index) =>
+        `Learned Example ${index + 1}: Q: ${item.entry.question}\nA: ${item.entry.answer}`
+    )
+    .join("\n\n");
+
+  const finalContext = learnedContext ? `${context}\n\n${learnedContext}` : context;
 
   const seen = new Set<string>();
   const sources: string[] = [];
@@ -95,9 +200,34 @@ export async function retrieveContextWithSources(
     }
   }
 
-  return { context, sources };
+  if (learnedContext) {
+    sources.push("chat-learning");
+  }
+
+  return { context: finalContext, sources, hasConfidentContext: true, queryEmbedding };
 }
 
 export async function generateAnswer(question: string, context: string): Promise<string> {
+  if (!context.trim()) {
+    return NO_ANSWER_FALLBACK;
+  }
   return chatWithContext(question, context);
+}
+
+export async function learnFromChat(
+  question: string,
+  answer: string,
+  queryEmbedding?: number[]
+): Promise<void> {
+  if (!question.trim() || !answer.trim()) return;
+  if (answer.trim().toLowerCase() === NO_ANSWER_FALLBACK) return;
+
+  const embedding = queryEmbedding ?? (await embedText(question));
+  await appendLearningEntry({
+    id: createChunkId(),
+    question,
+    answer,
+    embedding,
+    createdAt: new Date().toISOString()
+  });
 }

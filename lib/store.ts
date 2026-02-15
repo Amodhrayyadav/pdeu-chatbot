@@ -8,10 +8,26 @@ export type StoredChunk = {
   createdAt: string;
 };
 
+export type LearningEntry = {
+  id: string;
+  question: string;
+  answer: string;
+  embedding: number[];
+  createdAt: string;
+};
+
 type D1ChunkRow = {
   id: string;
   source: string;
   content: string;
+  embedding: string;
+  created_at: string;
+};
+
+type D1LearningRow = {
+  id: string;
+  question: string;
+  answer: string;
   embedding: string;
   created_at: string;
 };
@@ -58,7 +74,38 @@ export async function clearAllChunks(): Promise<number> {
   const removed = Number(countRows[0]?.count ?? 0);
 
   await d1Query(`DELETE FROM knowledge_chunks`);
+  await d1Query(`DELETE FROM chat_learning`);
   return removed;
+}
+
+export async function listLearningEntries(limit = 300): Promise<LearningEntry[]> {
+  const rows = await d1Query<D1LearningRow>(
+    `
+    SELECT id, question, answer, embedding, created_at
+    FROM chat_learning
+    ORDER BY created_at DESC
+    LIMIT ?1
+    `,
+    [limit]
+  );
+
+  return rows.map((row) => ({
+    id: row.id,
+    question: row.question,
+    answer: row.answer,
+    embedding: safeParseEmbedding(row.embedding),
+    createdAt: row.created_at
+  }));
+}
+
+export async function appendLearningEntry(entry: LearningEntry): Promise<void> {
+  await d1Query(
+    `
+    INSERT INTO chat_learning (id, question, answer, embedding, created_at)
+    VALUES (?1, ?2, ?3, ?4, ?5)
+    `,
+    [entry.id, entry.question, entry.answer, JSON.stringify(entry.embedding), entry.createdAt]
+  );
 }
 
 export function createChunkId(): string {

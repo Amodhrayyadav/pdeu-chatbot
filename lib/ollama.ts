@@ -58,11 +58,11 @@ export async function chatWithContext(question: string, context: string): Promis
       {
         role: "system",
         content:
-          "You are the PDEU campus assistant. Answer clearly and only from provided context. If unsure, say information is unavailable."
+          "You are the PDEU campus assistant. Generate clear, helpful answers strictly from provided context. If user question is partial/incomplete, infer likely intent from context and answer what is available. If context is insufficient, say exactly: sorry i dont have ans of it now. Do not fabricate facts."
       },
       {
         role: "user",
-        content: `Question: ${question}\n\nPDEU context:\n${context || "No context found."}`
+        content: `Question: ${question}\n\nPDEU context:\n${context || "No context found."}\n\nRespond with:\n1) Direct answer from available data\n2) Key details or steps\n3) If missing info, use exact fallback sentence`
       }
     ]
   });

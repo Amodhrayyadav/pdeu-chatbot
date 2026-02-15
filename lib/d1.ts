@@ -68,6 +68,22 @@ export async function ensureD1Schema(): Promise<void> {
     `CREATE INDEX IF NOT EXISTS idx_knowledge_chunks_source ON knowledge_chunks(source)`
   );
 
+  await d1Request(
+    `
+    CREATE TABLE IF NOT EXISTS chat_learning (
+      id TEXT PRIMARY KEY,
+      question TEXT NOT NULL,
+      answer TEXT NOT NULL,
+      embedding TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )
+    `
+  );
+
+  await d1Request(
+    `CREATE INDEX IF NOT EXISTS idx_chat_learning_created_at ON chat_learning(created_at)`
+  );
+
   schemaReady = true;
 }
 

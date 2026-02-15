@@ -48,15 +48,16 @@ export function ChatShell() {
 
   return (
     <main>
-      <div className="header">
-        <div>
-          <h1>PDEU Campus Assistant</h1>
-          <p className="small">No login required. Ask your question directly.</p>
+      <section className="hero card">
+        <div className="header">
+          <div>
+            <h1>PDEU Campus Assistant</h1>
+            <p className="small">
+              AI answers are generated from uploaded campus documents. Add more data to improve answers over time.
+            </p>
+          </div>
         </div>
-        <a className="small" href="/admin">
-          Admin
-        </a>
-      </div>
+      </section>
 
       <section className="card">
         <p className="small">
@@ -90,6 +91,8 @@ export function ChatShell() {
           </div>
         </form>
       </section>
+
+      <footer className="footer-note">Created by Amodh</footer>
     </main>
   );
 }

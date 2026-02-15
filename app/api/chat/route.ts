@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { generateAnswer, retrieveContextWithSources } from "@/lib/rag";
+import { generateAnswer, learnFromChat, retrieveContextWithSources } from "@/lib/rag";
 
 const chatSchema = z.object({
-  question: z.string().min(2).max(2000)
+  question: z.string().min(1).max(2000)
 });
 
 export async function POST(request: NextRequest) {
@@ -15,8 +15,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Please enter a valid question." }, { status: 400 });
     }
 
-    const { context, sources } = await retrieveContextWithSources(parsed.data.question, 6);
+    const { context, sources, queryEmbedding } = await retrieveContextWithSources(
+      parsed.data.question,
+      6
+    );
     const answer = await generateAnswer(parsed.data.question, context);
+    await learnFromChat(parsed.data.question, answer, queryEmbedding);
 
     return NextResponse.json({ answer, sources });
   } catch (error) {
