@@ -55,6 +55,13 @@ export async function listChunks(): Promise<StoredChunk[]> {
   }));
 }
 
+export async function listSources(): Promise<string[]> {
+  const rows = await d1Query<{ source: string }>(
+    `SELECT DISTINCT source FROM knowledge_chunks ORDER BY source`
+  );
+  return rows.map((row) => row.source);
+}
+
 export async function appendChunks(chunks: StoredChunk[]): Promise<void> {
   for (const chunk of chunks) {
     await d1Query(
@@ -106,6 +113,20 @@ export async function appendLearningEntry(entry: LearningEntry): Promise<void> {
     `,
     [entry.id, entry.question, entry.answer, JSON.stringify(entry.embedding), entry.createdAt]
   );
+}
+
+export async function appendQueryLog(question: string): Promise<void> {
+  await d1Query(
+    `
+    INSERT INTO query_logs (id, question, created_at)
+    VALUES (?1, ?2, ?3)
+    `,
+    [createChunkId(), question, new Date().toISOString()]
+  );
+}
+
+export async function deleteBySource(source: string): Promise<void> {
+  await d1Query(`DELETE FROM knowledge_chunks WHERE source = ?1`, [source]);
 }
 
 export function createChunkId(): string {

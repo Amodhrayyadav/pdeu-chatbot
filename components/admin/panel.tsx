@@ -11,6 +11,8 @@ export function AdminPanel() {
   const [unlocked, setUnlocked] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [ingestingLinks, setIngestingLinks] = useState(false);
+  const [sources, setSources] = useState<string[]>([]);
+  const [loadingSources, setLoadingSources] = useState(false);
 
   async function onVerify(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -27,11 +29,45 @@ export function AdminPanel() {
 
       setUnlocked(true);
       setStatus("Admin access granted.");
+      await loadSources();
     } catch (error) {
       setUnlocked(false);
       setStatus(error instanceof Error ? error.message : "Verification failed.");
     } finally {
       setVerifying(false);
+    }
+  }
+
+  async function loadSources() {
+    setLoadingSources(true);
+    try {
+      const response = await fetch("/api/admin/sources", {
+        method: "GET",
+        headers: { "x-admin-key": adminKey }
+      });
+      const json = await response.json();
+      if (!response.ok) throw new Error(json.error ?? "Failed to load sources.");
+      setSources(json.sources ?? []);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Failed to load sources.");
+    } finally {
+      setLoadingSources(false);
+    }
+  }
+
+  async function onDeleteSource(source: string) {
+    setStatus("");
+    try {
+      const response = await fetch("/api/admin/source/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-admin-key": adminKey },
+        body: JSON.stringify({ source })
+      });
+      const json = await response.json();
+      if (!response.ok) throw new Error(json.error ?? "Delete failed.");
+      await loadSources();
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Delete failed.");
     }
   }
 
@@ -170,6 +206,29 @@ export function AdminPanel() {
           </div>
         </form>
         {linkStatus ? <p className="small">{linkStatus}</p> : null}
+      </section> : null}
+
+      {unlocked ? <section className="card">
+        <div className="row">
+          <h3>Manage Sources</h3>
+          <button className="secondary" type="button" onClick={loadSources} disabled={loadingSources}>
+            {loadingSources ? "Refreshing..." : "Refresh"}
+          </button>
+        </div>
+        {sources.length === 0 ? (
+          <p className="small">No sources found yet.</p>
+        ) : (
+          <div className="source-list">
+            {sources.map((source) => (
+              <div key={source} className="source-item">
+                <span>{source}</span>
+                <button className="danger" type="button" onClick={() => onDeleteSource(source)}>
+                  Remove
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </section> : null}
 
       <footer className="footer-note">Created by Amodh</footer>

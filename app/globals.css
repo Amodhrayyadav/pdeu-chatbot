@@ -130,6 +130,12 @@ button.primary {
   background: linear-gradient(135deg, #6d28d9, #38bdf8);
 }
 
+button.secondary {
+  color: var(--text);
+  background: rgba(15, 23, 42, 0.4);
+  border: 1px solid var(--border);
+}
+
 button.danger {
   color: #fff;
   background: var(--danger);
@@ -139,6 +145,39 @@ button.danger {
   display: grid;
   gap: 12px;
   margin: 16px 0;
+}
+
+.suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 6px;
+}
+
+.suggestion {
+  border: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.4);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+
+.source-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.source-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.4);
 }
 
 .msg {

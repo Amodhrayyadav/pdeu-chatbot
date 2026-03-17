@@ -46,8 +46,13 @@ export async function embedText(text: string): Promise<number[]> {
   return embedding;
 }
 
-export async function chatWithContext(question: string, context: string): Promise<string> {
+export async function chatWithContext(
+  question: string,
+  context: string,
+  history: Array<{ role: "user" | "assistant"; content: string }> = []
+): Promise<string> {
   const model = process.env.CLOUDFLARE_CHAT_MODEL ?? "@cf/meta/llama-3.1-8b-instruct";
+  const limitedHistory = history.slice(-8);
   const response = await cloudflarePost<{
     choices?: Array<{ message?: { content?: string } }>;
     result?: { response?: string };
@@ -60,6 +65,7 @@ export async function chatWithContext(question: string, context: string): Promis
         content:
           "You are the PDEU campus assistant. Generate clear, helpful answers strictly from provided context. If user question is partial/incomplete, infer likely intent from context and answer what is available. If context is insufficient, say exactly: sorry i dont have ans of it now. Do not fabricate facts."
       },
+      ...limitedHistory.map((item) => ({ role: item.role, content: item.content })),
       {
         role: "user",
         content: `Question: ${question}\n\nPDEU context:\n${context || "No context found."}\n\nRespond with:\n1) Direct answer from available data\n2) Key details or steps\n3) If missing info, use exact fallback sentence`

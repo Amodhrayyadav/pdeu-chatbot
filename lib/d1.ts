@@ -84,6 +84,18 @@ export async function ensureD1Schema(): Promise<void> {
     `CREATE INDEX IF NOT EXISTS idx_chat_learning_created_at ON chat_learning(created_at)`
   );
 
+  await d1Request(
+    `
+    CREATE TABLE IF NOT EXISTS query_logs (
+      id TEXT PRIMARY KEY,
+      question TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )
+    `
+  );
+
+  await d1Request(`CREATE INDEX IF NOT EXISTS idx_query_logs_created_at ON query_logs(created_at)`);
+
   schemaReady = true;
 }
 

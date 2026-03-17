@@ -12,6 +12,13 @@ export function ChatShell() {
   const [question, setQuestion] = useState("");
   const [loading, setLoading] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const suggestedQuestions = [
+    "What is the fee structure?",
+    "How to apply for hostel?",
+    "Placement process and contacts?",
+    "Academic calendar dates?",
+    "Scholarships available?"
+  ];
 
   async function onAsk(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -26,7 +33,13 @@ export function ChatShell() {
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: current })
+        body: JSON.stringify({
+          question: current,
+          history: messages.slice(-6).map((message) => ({
+            role: message.from === "user" ? "user" : "assistant",
+            content: message.text
+          }))
+        })
       });
 
       const json = await response.json();
@@ -60,6 +73,19 @@ export function ChatShell() {
         <p className="small">
           Ask anything about PDEU: academics, notices, fees, hostels, exams, contacts.
         </p>
+        <div className="suggestions">
+          {suggestedQuestions.map((item) => (
+            <button
+              key={item}
+              className="suggestion"
+              type="button"
+              onClick={() => setQuestion(item)}
+              disabled={loading}
+            >
+              {item}
+            </button>
+          ))}
+        </div>
 
         <div className="messages">
           {messages.map((message, idx) => (
@@ -68,6 +94,7 @@ export function ChatShell() {
             </div>
           ))}
         </div>
+        {loading ? <div className="small">Generating response...</div> : null}
 
         <form onSubmit={onAsk}>
           <textarea
