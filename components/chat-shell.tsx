@@ -52,9 +52,6 @@ export function ChatShell() {
         <div className="header">
           <div>
             <h1>PDEU Campus Assistant</h1>
-            <p className="small">
-              AI answers are generated from uploaded campus documents. Add more data to improve answers over time.
-            </p>
           </div>
         </div>
       </section>
@@ -68,11 +65,6 @@ export function ChatShell() {
           {messages.map((message, idx) => (
             <div key={idx} className={`msg ${message.from}`}>
               {message.text}
-              {message.from === "bot" && message.sources && message.sources.length > 0 ? (
-                <div className="sources">
-                  Sources: {message.sources.join(", ")}
-                </div>
-              ) : null}
             </div>
           ))}
         </div>
