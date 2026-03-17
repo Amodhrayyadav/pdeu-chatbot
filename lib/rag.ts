@@ -3,10 +3,10 @@ import {
   appendChunks,
   appendLearningEntry,
   createChunkId,
+  listChunks,
   listLearningEntries,
   StoredChunk
 } from "@/lib/store";
-import { queryVectors, upsertVectors } from "@/lib/vector-store";
 
 const NO_ANSWER_FALLBACK = "sorry i dont have ans of it now";
 const MIN_CONTEXT_SCORE = Number(process.env.CONTEXT_MIN_SCORE ?? 0.12);
@@ -111,7 +111,6 @@ function blendedScore(query: string, embeddingScore: number, content: string): n
 
 export async function storeChunks(source: string, chunks: string[]): Promise<void> {
   const records: StoredChunk[] = [];
-  const pineconeRecords: Array<{ id: string; values: number[]; metadata: Record<string, unknown> }> = [];
 
   for (const content of chunks) {
     const embedding = await embedText(content);
@@ -123,26 +122,23 @@ export async function storeChunks(source: string, chunks: string[]): Promise<voi
       embedding,
       createdAt: new Date().toISOString()
     });
-    pineconeRecords.push({
-      id,
-      values: embedding,
-      metadata: { source, content }
-    });
   }
 
   await appendChunks(records);
-  await upsertVectors(pineconeRecords);
 }
 
 export async function retrieveContext(query: string, topK = 5): Promise<string> {
-  const queryEmbedding = await embedText(query);
-  const matches = await queryVectors(queryEmbedding, topK);
-  return matches
-    .map((match, index) => {
-      const source = String(match.metadata?.source ?? "unknown");
-      const content = String(match.metadata?.content ?? "");
-      return `Source ${index + 1} (${source}): ${content}`;
-    })
+  const [queryEmbedding, records] = await Promise.all([embedText(query), listChunks()]);
+  const ranked = records
+    .map((record) => ({
+      record,
+      score: blendedScore(query, cosineSimilarity(queryEmbedding, record.embedding), record.content)
+    }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, topK);
+
+  return ranked
+    .map(({ record }, index) => `Source ${index + 1} (${record.source}): ${record.content}`)
     .join("\n\n");
 }
 
@@ -150,23 +146,17 @@ export async function retrieveContextWithSources(
   query: string,
   topK = 5
 ): Promise<{ context: string; sources: string[]; hasConfidentContext: boolean; queryEmbedding: number[] }> {
-  const [queryEmbedding, learnedEntries] = await Promise.all([
+  const [queryEmbedding, records, learnedEntries] = await Promise.all([
     embedText(query),
+    listChunks(),
     listLearningEntries(250)
   ]);
 
-  const pineconeMatches = await queryVectors(queryEmbedding, topK);
-  const rankedKnowledge = pineconeMatches
-    .map((match) => {
-      const source = String(match.metadata?.source ?? "unknown");
-      const content = String(match.metadata?.content ?? "");
-      const baseScore = match.score ?? 0;
-      return {
-        source,
-        content,
-        score: blendedScore(query, baseScore, content)
-      };
-    })
+  const rankedKnowledge = records
+    .map((record) => ({
+      record,
+      score: blendedScore(query, cosineSimilarity(queryEmbedding, record.embedding), record.content)
+    }))
     .sort((a, b) => b.score - a.score);
 
   const rankedLearning = learnedEntries
@@ -188,7 +178,7 @@ export async function retrieveContextWithSources(
   }
 
   const context = ranked
-    .map((item, index) => `Source ${index + 1} (${item.source}): ${item.content}`)
+    .map(({ record }, index) => `Source ${index + 1} (${record.source}): ${record.content}`)
     .join("\n\n");
 
   const learnedContext = rankedLearning
@@ -204,9 +194,9 @@ export async function retrieveContextWithSources(
   const seen = new Set<string>();
   const sources: string[] = [];
   for (const item of ranked) {
-    if (!seen.has(item.source)) {
-      seen.add(item.source);
-      sources.push(item.source);
+    if (!seen.has(item.record.source)) {
+      seen.add(item.record.source);
+      sources.push(item.record.source);
     }
   }
 

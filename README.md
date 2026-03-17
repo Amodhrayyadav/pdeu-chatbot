@@ -1,11 +1,10 @@
-# PDEU Campus Assistant (Cloudflare AI + Pinecone RAG + Cloudflare D1)
+# PDEU Campus Assistant (Cloudflare AI + Cloudflare D1)
 
 This setup gives you:
 - Public chatbot at `/`
 - Admin console at `/admin`
 - Cloudflare AI for chat + embeddings
-- Pinecone for vector search (RAG)
-- Cloudflare D1 for metadata, learning memory, and analytics
+- Cloudflare D1 for knowledge, learning memory, and analytics
 
 ## Run locally
 
@@ -21,9 +20,6 @@ CLOUDFLARE_EMBED_MODEL=@cf/baai/bge-base-en-v1.5
 CLOUDFLARE_ACCOUNT_ID=your-account-id
 CLOUDFLARE_API_TOKEN=your-cloudflare-api-token
 CLOUDFLARE_D1_DATABASE_ID=your-d1-database-id
-PINECONE_API_KEY=your-pinecone-api-key
-PINECONE_INDEX_HOST=your-index-host.pinecone.io
-PINECONE_NAMESPACE=pdeu
 ADMIN_UPLOAD_KEY=your-strong-secret-key
 CONTEXT_MIN_SCORE=0.12
 ```
@@ -55,7 +51,6 @@ docker compose up -d --build
 
 - `lib/ollama.ts` (Cloudflare AI client)
 - `lib/d1.ts` (Cloudflare D1 client)
-- `lib/vector-store.ts` (Pinecone client)
 - `lib/rag.ts`
 - `app/api/ingest/route.ts`
 - `app/api/ingest-link/route.ts`

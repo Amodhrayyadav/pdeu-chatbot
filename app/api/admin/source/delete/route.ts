@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { deleteBySource as deleteFromStore } from "@/lib/store";
-import { deleteBySource as deleteFromPinecone } from "@/lib/vector-store";
 
 function isAdminRequest(request: NextRequest): boolean {
   const expected = process.env.ADMIN_UPLOAD_KEY;
@@ -26,7 +25,6 @@ export async function POST(request: NextRequest) {
   }
 
   await deleteFromStore(parsed.data.source);
-  await deleteFromPinecone(parsed.data.source);
 
   return NextResponse.json({ ok: true });
 }
